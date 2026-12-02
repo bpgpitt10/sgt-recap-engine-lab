@@ -1,0 +1,40 @@
+name: Official SGT weekly course POC
+on:
+  push:
+    paths:
+      - '.github/workflows/official-weekly-course-poc.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install beautifulsoup4
+      - name: Read official active events
+        run: |
+          python - <<'PY'
+          import sys, json, os
+          sys.path.insert(0, 'src')
+          from discover import fetch_events_html, parse_events
+          results = []
+          for tour_id, name in [(3446, 'WEB+'), (3458, 'SGT')]:
+              try:
+                  data = parse_events(fetch_events_html(tour_id), tour_id, name)
+                  results.append({'tour': name, 'active': data['active']})
+              except Exception as exc:
+                  print(f'{name}: {exc}')
+          print(json.dumps(results, indent=2))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('## Official active tournaments\n')
+              for result in results:
+                  for event in result['active']:
+                      f.write(f"- {result['tour']}: {event['course']} — {event['tourName']} — displayed date {event['displayDate']} — {event['url']}\n")
+          if not any(r['active'] for r in results):
+              raise SystemExit('No active events verified')
+          PY
